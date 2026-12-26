@@ -130,7 +130,21 @@ fun Garden() {
             val week = summary(plants, friday)
             Bubble("Tasks for this week")
             Surface(Modifier.fillMaxWidth(), color = Color.White, shape = RoundedCornerShape(16.dp)) {
-                Text(week.ifEmpty { "Nothing due in the week from Friday ${friday.dayOfMonth}." }, Modifier.padding(16.dp))
+                var shown by remember { mutableStateOf<Pair<String, String>?>(null) }
+                Column(Modifier.padding(16.dp)) {
+                    if (week.isEmpty()) Text("Nothing due in the week from Friday ${friday.dayOfMonth}.")
+                    tasks(plants, friday).forEach { (title, due) ->
+                        Text(title, style = MaterialTheme.typography.titleMedium)
+                        due.forEach { d ->
+                            TextButton({ shown = "$title: ${d.plant}" to d.note }) { Text(d.plant) }
+                        }
+                    }
+                }
+                shown?.let { (title, note) ->
+                    AlertDialog(onDismissRequest = { shown = null }, title = { Text(title) },
+                        text = { Text(note.ifBlank { "No specific notes" }, Modifier.verticalScroll(rememberScrollState())) },
+                        confirmButton = { TextButton({ shown = null }) { Text("Close") } })
+                }
             }
             if (week.isNotEmpty()) TextButton({ Reminders.notify(c, week) }) { Text("Send test notification") }
             CATEGORIES.forEach { category ->
@@ -197,6 +211,7 @@ fun Editor(draft: String, change: (String) -> Unit, done: (JSONObject?) -> Unit)
     if (p.optInt("waterEvery") > 0) {
         Pick("From", months, p.optInt("waterFrom", 1) - 1) { set("waterFrom", it + 1) }
         Pick("Until end of", months, p.optInt("waterTo", 12) - 1) { set("waterTo", it + 1) }
+        OutlinedTextField(p.optString("waterNote"), { set("waterNote", it) }, label = { Text("Watering note (optional)") })
     }
     val schedules = feeds(p)
     fun setFeeds(list: List<JSONObject>) = set("feeds", JSONArray(list))
@@ -210,6 +225,7 @@ fun Editor(draft: String, change: (String) -> Unit, done: (JSONObject?) -> Unit)
                 Pick("How often", often.drop(1).map(::frequency), often.indexOf(f.optInt("every")).minus(1).coerceAtLeast(0)) { update("every", often[it + 1]) }
                 Pick("From", months, f.optInt("from", 1) - 1) { update("from", it + 1) }
                 Pick("Until end of", months, f.optInt("to", 12) - 1) { update("to", it + 1) }
+                OutlinedTextField(f.optString("note"), { update("note", it) }, label = { Text("Note (optional)") })
                 TextButton({ setFeeds(schedules.filterIndexed { i, _ -> i != n }) }) { Text("Remove schedule") }
             }
         }
@@ -219,7 +235,10 @@ fun Editor(draft: String, change: (String) -> Unit, done: (JSONObject?) -> Unit)
         Text("$title dates (repeat yearly)", style = MaterialTheme.typography.titleMedium)
         dates(p, key).forEach { d ->
             val (m, day) = d.split("-").map { it.toInt() }
-            TextButton({ set(key, (dates(p, key) - d).joinToString(",")) }) { Text("$day ${months[m - 1]} (tap to remove)") }
+            TextButton({
+                change(JSONObject(draft).put(key, (dates(p, key) - d).joinToString(",")).apply { remove("note_${key}_$d") }.toString())
+            }) { Text("$day ${months[m - 1]} (tap to remove)") }
+            OutlinedTextField(p.optString("note_${key}_$d"), { set("note_${key}_$d", it) }, label = { Text("Note (optional)") })
         }
         OutlinedButton({
             val now = LocalDate.now()
