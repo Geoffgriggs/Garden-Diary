@@ -26,6 +26,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -67,7 +69,7 @@ fun Photo(path: String) {
 
 @Composable
 fun Banner() {
-    Box(Modifier.fillMaxWidth().aspectRatio(1.8f)) {
+    Box(Modifier.fillMaxWidth().aspectRatio(1.8f).clip(RoundedCornerShape(24.dp))) {
         Image(painterResource(R.drawable.garden), "Garden Diary: cartoon flower and vegetable garden",
             Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
         Canvas(Modifier.fillMaxSize()) {
@@ -123,10 +125,13 @@ fun Garden() {
             }
         } else {
             Banner()
-            Button({ draft = JSONObject().put("id", UUID.randomUUID().toString()).put("anchor", weekNumber(nextFriday())).toString() }) { Text("Add plant") }
+            Button(modifier = Modifier.align(Alignment.CenterHorizontally), onClick = { draft = JSONObject().put("id", UUID.randomUUID().toString()).put("anchor", weekNumber(nextFriday())).toString() }) { Text("Add plant") }
             val friday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.FRIDAY))
             val week = summary(plants, friday)
-            Text(week.ifEmpty { "Nothing due in the week from Friday ${friday.dayOfMonth}." })
+            Bubble("Tasks for this week")
+            Surface(Modifier.fillMaxWidth(), color = Color.White, shape = RoundedCornerShape(16.dp)) {
+                Text(week.ifEmpty { "Nothing due in the week from Friday ${friday.dayOfMonth}." }, Modifier.padding(16.dp))
+            }
             if (week.isNotEmpty()) TextButton({ Reminders.notify(c, week) }) { Text("Send test notification") }
             CATEGORIES.forEach { category ->
                 Bubble(category)
