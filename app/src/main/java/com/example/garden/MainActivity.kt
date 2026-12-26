@@ -5,6 +5,15 @@ import android.app.DatePickerDialog
 import android.graphics.ImageDecoder
 import android.os.Build
 import android.os.Bundle
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.*
 import androidx.activity.result.PickVisualMediaRequest
@@ -57,6 +66,43 @@ fun Photo(path: String) {
 }
 
 @Composable
+fun Banner() {
+    Box(Modifier.fillMaxWidth().aspectRatio(1.8f)) {
+        Image(painterResource(R.drawable.garden), "Garden Diary: cartoon flower and vegetable garden",
+            Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+        Canvas(Modifier.fillMaxSize()) {
+            val u = size.width / 360f
+            val arch = Path().apply { moveTo(12 * u, 100 * u); quadTo(180 * u, -18 * u, 348 * u, 100 * u) }
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                typeface = Typeface.create("casual", Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+                textSize = 100f
+            }
+            paint.textSize = 100f * 300 * u / paint.measureText("Garden Diary")
+            // dark green outline first, then white letters on top
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 7 * u
+            paint.strokeJoin = Paint.Join.ROUND
+            paint.color = 0xFF1B5E20.toInt()
+            drawContext.canvas.nativeCanvas.drawTextOnPath("Garden Diary", arch, 0f, 0f, paint)
+            paint.style = Paint.Style.FILL
+            paint.color = android.graphics.Color.WHITE
+            drawContext.canvas.nativeCanvas.drawTextOnPath("Garden Diary", arch, 0f, 0f, paint)
+        }
+    }
+}
+
+@Composable
+fun Bubble(text: String) {
+    Surface(color = Color(0xFF1B5E20), shape = RoundedCornerShape(50)) {
+        Text(text, Modifier.padding(horizontal = 24.dp, vertical = 8.dp), color = Color.White,
+            fontSize = 24.sp, fontWeight = FontWeight.Bold, fontFamily = casual)
+    }
+}
+
+private val casual = FontFamily(Typeface.create("casual", Typeface.BOLD))
+
+@Composable
 fun Garden() {
     val c = LocalContext.current
     var plants by remember { mutableStateOf(load(c)) }
@@ -76,14 +122,14 @@ fun Garden() {
                 draft = ""
             }
         } else {
-            Image(painterResource(R.drawable.garden), "Cartoon flower garden", Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
+            Banner()
             Button({ draft = JSONObject().put("id", UUID.randomUUID().toString()).put("anchor", weekNumber(nextFriday())).toString() }) { Text("Add plant") }
             val friday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.FRIDAY))
             val week = summary(plants, friday)
             Text(week.ifEmpty { "Nothing due in the week from Friday ${friday.dayOfMonth}." })
             if (week.isNotEmpty()) TextButton({ Reminders.notify(c, week) }) { Text("Send test notification") }
             CATEGORIES.forEach { category ->
-                Text(category, style = MaterialTheme.typography.headlineMedium)
+                Bubble(category)
                 val group = plants.filter { it.optString("category", CATEGORIES[1]) == category }
                 if (group.isEmpty()) Text("No plants here yet.")
                 group.forEach { p ->
