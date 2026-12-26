@@ -24,6 +24,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import org.json.JSONObject
+import org.json.JSONArray
+import androidx.compose.ui.res.painterResource
 import java.io.File
 import java.time.LocalDate
 import java.time.Month
@@ -39,7 +41,7 @@ class MainActivity : ComponentActivity() {
         Reminders.schedule(this)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = Color(0xFF9E0B20), secondary = Color(0xFF2E6B33))) {
-                Surface(Modifier.fillMaxSize()) { Garden() }
+                Surface(Modifier.fillMaxSize(), color = Color(0xFFC5E3B5)) { Garden() }
             }
         }
     }
@@ -74,13 +76,17 @@ fun Garden() {
                 draft = ""
             }
         } else {
-            Text("My garden", style = MaterialTheme.typography.displaySmall)
+            Image(painterResource(R.drawable.garden), "Cartoon flower garden", Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
             Button({ draft = JSONObject().put("id", UUID.randomUUID().toString()).put("anchor", weekNumber(nextFriday())).toString() }) { Text("Add plant") }
             val friday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.FRIDAY))
             val week = summary(plants, friday)
             Text(week.ifEmpty { "Nothing due in the week from Friday ${friday.dayOfMonth}." })
             if (week.isNotEmpty()) TextButton({ Reminders.notify(c, week) }) { Text("Send test notification") }
-            plants.forEach { p ->
+            CATEGORIES.forEach { category ->
+                Text(category, style = MaterialTheme.typography.headlineMedium)
+                val group = plants.filter { it.optString("category", CATEGORIES[1]) == category }
+                if (group.isEmpty()) Text("No plants here yet.")
+                group.forEach { p ->
                 Card(Modifier.fillMaxWidth()) {
                     Photo(p.optString("photo"))
                     Text(p.optString("name"), Modifier.padding(16.dp), style = MaterialTheme.typography.titleLarge)
@@ -88,6 +94,7 @@ fun Garden() {
                         TextButton({ draft = p.toString() }) { Text("Edit") }
                         TextButton({ plants = plants - p; save(c, plants); File(p.optString("photo")).delete() }) { Text("Remove") }
                     }
+                }
                 }
             }
         }
@@ -122,6 +129,7 @@ fun Editor(draft: String, change: (String) -> Unit, done: (JSONObject?) -> Unit)
     }
     BackHandler { done(null) }
     OutlinedTextField(p.optString("name"), { set("name", it) }, label = { Text("Plant name") })
+    Pick("Section", CATEGORIES, CATEGORIES.indexOf(p.optString("category", CATEGORIES[1])).coerceAtLeast(0)) { set("category", CATEGORIES[it]) }
     Photo(p.optString("photo"))
     Row {
         TextButton({
@@ -132,17 +140,31 @@ fun Editor(draft: String, change: (String) -> Unit, done: (JSONObject?) -> Unit)
     }
     val months = Month.values().map { it.getDisplayName(TextStyle.FULL, Locale.UK) }
     val often = listOf(0, 1, 2, 3, 4, 6, 8)
-    listOf("water" to "Watering", "feed" to "Fertilising").forEach { (key, title) ->
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        val every = often.indexOf(p.optInt("${key}Every")).coerceAtLeast(0)
-        Pick("How often", often.map { if (it == 0) "Never" else if (it == 1) "Weekly" else "Every $it weeks" }, every) { set("${key}Every", often[it]) }
-        if (every > 0) {
-            Pick("From", months, p.optInt("${key}From", 1) - 1) { set("${key}From", it + 1) }
-            Pick("Until end of", months, p.optInt("${key}To", 12) - 1) { set("${key}To", it + 1) }
-            if (key == "feed") Pick("Fertiliser", FEEDS, FEEDS.indexOf(p.optString("feedType")).coerceAtLeast(0)) { set("feedType", FEEDS[it]) }
+    fun frequency(value: Int) = if (value == 0) "Never" else if (value == 1) "Weekly" else "Every $value weeks"
+    Text("Watering", style = MaterialTheme.typography.titleMedium)
+    Pick("How often", often.map(::frequency), often.indexOf(p.optInt("waterEvery")).coerceAtLeast(0)) { set("waterEvery", often[it]) }
+    if (p.optInt("waterEvery") > 0) {
+        Pick("From", months, p.optInt("waterFrom", 1) - 1) { set("waterFrom", it + 1) }
+        Pick("Until end of", months, p.optInt("waterTo", 12) - 1) { set("waterTo", it + 1) }
+    }
+    val schedules = feeds(p)
+    fun setFeeds(list: List<JSONObject>) = set("feeds", JSONArray(list))
+    Text("Fertilising", style = MaterialTheme.typography.titleMedium)
+    schedules.forEachIndexed { n, f ->
+        fun update(key: String, value: Any) = setFeeds(schedules.mapIndexed { i, old ->
+            if (i == n) JSONObject(old.toString()).put(key, value) else old })
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(12.dp)) {
+                Pick("Fertiliser", FEEDS, FEEDS.indexOf(f.optString("type")).coerceAtLeast(0)) { update("type", FEEDS[it]) }
+                Pick("How often", often.drop(1).map(::frequency), often.indexOf(f.optInt("every")).minus(1).coerceAtLeast(0)) { update("every", often[it + 1]) }
+                Pick("From", months, f.optInt("from", 1) - 1) { update("from", it + 1) }
+                Pick("Until end of", months, f.optInt("to", 12) - 1) { update("to", it + 1) }
+                TextButton({ setFeeds(schedules.filterIndexed { i, _ -> i != n }) }) { Text("Remove schedule") }
+            }
         }
     }
-    listOf("prune" to "Pruning", "mulch" to "Mulching").forEach { (key, title) ->
+    OutlinedButton({ setFeeds(schedules + JSONObject().put("every", 2).put("from", 4).put("to", 9).put("type", FEEDS[0])) }) { Text("Add fertilising schedule") }
+    listOf("sow" to "Sowing", "plant" to "Planting", "prune" to "Pruning", "mulch" to "Mulching").forEach { (key, title) ->
         Text("$title dates (repeat yearly)", style = MaterialTheme.typography.titleMedium)
         dates(p, key).forEach { d ->
             val (m, day) = d.split("-").map { it.toInt() }
