@@ -214,7 +214,7 @@ fun Editor(draft: String, change: (String) -> Unit, done: (JSONObject?) -> Unit)
             }
         }
     }
-    OutlinedButton({ setFeeds(schedules + JSONObject().put("every", 2).put("from", 4).put("to", 9).put("type", FEEDS[0])) }) { Text("Add fertilising schedule") }
+    OutlinedButton({ setFeeds(schedules + JSONObject().put("every", 2).put("from", 4).put("to", 9).put("type", "Balanced")) }) { Text("Add fertilising schedule") }
     listOf("sow" to "Sowing", "plant" to "Planting", "prune" to "Pruning", "mulch" to "Mulching").forEach { (key, title) ->
         Text("$title dates (repeat yearly)", style = MaterialTheme.typography.titleMedium)
         dates(p, key).forEach { d ->

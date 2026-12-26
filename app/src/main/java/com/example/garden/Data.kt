@@ -7,7 +7,15 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
-val FEEDS = listOf("Balanced", "Nitrogen heavy", "Potassium heavy", "Phosphorus heavy", "Organic")
+val FEEDS = listOf("Nitrogen based", "Potassium based", "Balanced", "Ericaceous")
+
+// Names used by earlier versions
+private fun rename(type: String) = when (type) {
+    "Nitrogen heavy" -> "Nitrogen based"
+    "Potassium heavy" -> "Potassium based"
+    in FEEDS -> type
+    else -> "Balanced"
+}
 
 fun load(c: Context): List<JSONObject> {
     val a = JSONArray(c.getSharedPreferences("garden", 0).getString("plants", "[]"))
@@ -27,12 +35,14 @@ private fun onDate(p: JSONObject, key: String, friday: LocalDate) =
 val CATEGORIES = listOf("Vegetables", "Ornamentals")
 
 // Fertilising schedules; a single schedule saved by version 2 is carried over
-fun feeds(p: JSONObject): List<JSONObject> {
+fun feeds(p: JSONObject): List<JSONObject> = savedFeeds(p).map { it.put("type", rename(it.optString("type"))) }
+
+private fun savedFeeds(p: JSONObject): List<JSONObject> {
     val a = p.optJSONArray("feeds")
     if (a != null) return (0 until a.length()).map { a.getJSONObject(it) }
     if (p.optInt("feedEvery") == 0) return emptyList()
     return listOf(JSONObject().put("every", p.optInt("feedEvery")).put("from", p.optInt("feedFrom", 1))
-        .put("to", p.optInt("feedTo", 12)).put("type", p.optString("feedType", FEEDS[0])))
+        .put("to", p.optInt("feedTo", 12)).put("type", p.optString("feedType", "Balanced")))
 }
 
 private fun repeats(s: JSONObject, anchor: Long, friday: LocalDate): Boolean {
