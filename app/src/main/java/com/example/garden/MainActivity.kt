@@ -111,6 +111,7 @@ fun AddPlant(close: () -> Unit, add: (Plant) -> Unit) {
     var photo by rememberSaveable { mutableStateOf("") }
     var pending by rememberSaveable { mutableStateOf("") }
     var info by rememberSaveable { mutableStateOf("") }
+    var care by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
     fun newFile() = File(c.filesDir, "${UUID.randomUUID()}.jpg")
     val camera = rememberLauncherForActivityResult(TakePicture()) { if (it) photo = pending }
@@ -132,7 +133,7 @@ fun AddPlant(close: () -> Unit, add: (Plant) -> Unit) {
                         CARE.keys.forEach { k -> DropdownMenuItem({ Text(k) }, { type = k; menu = false }) }
                     }
                 }
-                SpeciesSearch { info = it }
+                SpeciesSearch { i, k -> info = i; care = k }
                 TextButton({
                     val f = newFile(); pending = f.path
                     camera.launch(FileProvider.getUriForFile(c, "com.example.garden.files", f))
@@ -141,6 +142,6 @@ fun AddPlant(close: () -> Unit, add: (Plant) -> Unit) {
                 Photo(photo)
             }
         },
-        confirmButton = { TextButton({ add(Plant(UUID.randomUUID().toString(), name.trim(), type, photo, info)) }, enabled = name.isNotBlank()) { Text("Save plant") } },
+        confirmButton = { TextButton({ add(Plant(UUID.randomUUID().toString(), name.trim(), type, photo, info, care)) }, enabled = name.isNotBlank()) { Text("Save plant") } },
         dismissButton = { TextButton(close) { Text("Cancel") } })
 }

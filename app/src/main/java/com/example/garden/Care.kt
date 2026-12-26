@@ -6,7 +6,7 @@ import org.json.JSONObject
 import java.time.LocalDate
 
 data class Job(val title: String, val months: List<Int>, val advice: String)
-data class Plant(val id: String, val name: String, val type: String, val photo: String, val info: String = "")
+data class Plant(val id: String, val name: String, val type: String, val photo: String, val info: String = "", val care: String = "")
 
 private fun job(t: String, vararg m: Int, a: () -> String) = Job(t, m.toList(), a())
 
@@ -64,10 +64,10 @@ class Store(c: Context) {
     fun plants(): List<Plant> {
         val a = JSONArray(p.getString("plants", "[]"))
         return (0 until a.length()).map { a.getJSONObject(it).run {
-            Plant(getString("id"), getString("name"), getString("type"), getString("photo"), optString("info")) } }
+            Plant(getString("id"), getString("name"), getString("type"), getString("photo"), optString("info"), optString("care")) } }
     }
     fun save(list: List<Plant>) = p.edit().putString("plants", JSONArray(list.map {
-        JSONObject().put("id", it.id).put("name", it.name).put("type", it.type).put("photo", it.photo).put("info", it.info) }).toString()).apply()
+        JSONObject().put("id", it.id).put("name", it.name).put("type", it.type).put("photo", it.photo).put("info", it.info).put("care", it.care) }).toString()).apply()
     private fun key(plant: Plant, j: Job) = "${plant.id}|${j.title}|${LocalDate.now().toString().take(7)}"
     fun isDone(plant: Plant, j: Job) = p.getBoolean(key(plant, j), false)
     fun setDone(plant: Plant, j: Job) = p.edit().putBoolean(key(plant, j), true).apply()
@@ -80,4 +80,17 @@ class Store(c: Context) {
         return true
     }
 }
-fun due(plant: Plant) = CARE[plant.type].orEmpty().filter { LocalDate.now().monthValue in it.months }
+// Timing comes from the care plan; OpenPlantBook's text is added to the matching jobs.
+fun due(plant: Plant): List<Job> {
+    val care = JSONObject(plant.care.ifEmpty { "{}" })
+    return CARE[plant.type].orEmpty().filter { LocalDate.now().monthValue in it.months }.map { j ->
+        val t = j.title.lowercase()
+        val extra = care.optString(when {
+            "prune" in t || "trim" in t -> "pruning"
+            "feed" in t -> "fertilization"
+            "water" in t -> "watering"
+            else -> ""
+        })
+        if (extra.isEmpty()) j else j.copy(advice = "${j.advice}\nOpenPlantBook: $extra")
+    }
+}

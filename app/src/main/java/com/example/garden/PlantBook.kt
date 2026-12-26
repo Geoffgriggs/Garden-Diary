@@ -26,14 +26,30 @@ private suspend fun get(path: String, key: String): JSONObject = withContext(Dis
     } finally { con.disconnect() }
 }
 
+private val CARE_FIELDS = listOf("watering", "sunlight", "soil", "pruning", "fertilization")
+
+// The care response layout isn't documented, so accept the fields nested under "care" or at the top level.
+private fun careOf(d: JSONObject): JSONObject {
+    val from = d.optJSONObject("care") ?: d
+    val out = JSONObject()
+    for (f in CARE_FIELDS) {
+        val v = from.opt(f) as? String
+        if (!v.isNullOrBlank()) out.put(f, v)
+    }
+    return out
+}
+
 private fun describe(d: JSONObject): String {
+    val care = careOf(d)
+    val text = if (care.length() == 0) "No written care guidance for this species yet." else
+        CARE_FIELDS.filter { care.has(it) }.joinToString("\n") { "${it.replaceFirstChar(Char::uppercase)}: ${care.getString(it)}" }
     fun range(f: String) = "${d.optString("min_$f", "?")}–${d.optString("max_$f", "?")}"
-    return "${d.optString("display_pid")}\nTemperature ${range("temp")} °C\nSoil moisture ${range("soil_moist")}%\n" +
+    return "${d.optString("display_pid")}\n$text\nTemperature ${range("temp")} °C\nSoil moisture ${range("soil_moist")}%\n" +
         "Light ${range("light_lux")} lux\nHumidity ${range("env_humid")}%\nSoil conductivity ${range("soil_ec")} µS/cm\nData: OpenPlantBook"
 }
 
 @Composable
-fun SpeciesSearch(picked: (String) -> Unit) {
+fun SpeciesSearch(picked: (String, String) -> Unit) {
     val prefs = LocalContext.current.getSharedPreferences("plantbook", Context.MODE_PRIVATE)
     val scope = rememberCoroutineScope()
     var key by remember { mutableStateOf(prefs.getString("key", "") ?: "") }
@@ -60,7 +76,8 @@ fun SpeciesSearch(picked: (String) -> Unit) {
         results.forEach { (pid, label) ->
             TextButton({
                 run {
-                    picked(describe(get("detail/${Uri.encode(pid)}/", key)))
+                    val d = get("detail/${Uri.encode(pid)}/?include=care", key)
+                    picked(describe(d), careOf(d).toString())
                     results = emptyList()
                     message = "Added $label"
                 }
