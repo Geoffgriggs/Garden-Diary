@@ -29,6 +29,19 @@ fun dates(p: JSONObject, key: String) = p.optString(key).split(",").filter { it.
 fun weekNumber(friday: LocalDate) = friday.toEpochDay() / 7
 fun nextFriday(): LocalDate = LocalDate.now().with(TemporalAdjusters.next(DayOfWeek.FRIDAY))
 
+val CATEGORIES = listOf("Vegetables", "Ornamentals")
+
+// Fertilising schedules; a single schedule saved by version 2 is carried over
+fun feeds(p: JSONObject): List<JSONObject> = savedFeeds(p).map { it.put("type", rename(it.optString("type"))) }
+
+private fun savedFeeds(p: JSONObject): List<JSONObject> {
+    val a = p.optJSONArray("feeds")
+    if (a != null) return (0 until a.length()).map { a.getJSONObject(it) }
+    if (p.optInt("feedEvery") == 0) return emptyList()
+    return listOf(JSONObject().put("every", p.optInt("feedEvery")).put("from", p.optInt("feedFrom", 1))
+        .put("to", p.optInt("feedTo", 12)).put("type", p.optString("feedType", "Balanced")))
+}
+
 private fun repeats(s: JSONObject, anchor: Long, friday: LocalDate): Boolean {
     val every = s.optInt("every")
     if (every == 0) return false
